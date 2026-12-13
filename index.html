@@ -1245,7 +1245,7 @@ details.live-ctl .live-row-head .live-chip { display:none; }
       </div>
       <div class="field-group" style="display:flex;gap:10px;align-items:flex-start;background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:14px;">
         <input type="checkbox" id="ev-consent" style="margin-top:3px;flex-shrink:0;width:18px;height:18px;">
-        <label for="ev-consent" style="font-size:11.5px;color:var(--muted);line-height:1.5;cursor:pointer">
+        <label for="ev-consent" id="ev-consent-text" style="font-size:11.5px;color:var(--muted);line-height:1.5;cursor:pointer">
           Ao me inscrever, declaro estar apto(a) para praticar exercícios físicos e ciente da importância de estar em boas condições de saúde — ainda assim, um profissional de Educação Física estará presente para me orientar conforme meu nível de condicionamento. Sei que o evento acontece em área aberta e está sujeito a condições climáticas, e que vou receber informes pelo WhatsApp informado neste formulário. Este é um evento gratuito mediante inscrição prévia, e autorizo o uso de fotos e vídeos com minha imagem para divulgação nas redes sociais da Cantil Fitness.
         </label>
       </div>
@@ -1500,6 +1500,14 @@ details.live-ctl .live-row-head .live-chip { display:none; }
           <div class="section-label">📜 Histórico de Lançamentos (últimos 30)</div>
           <div style="font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5">
             Lançou "Evento" ou "Desafio" por engano e o ícone ⭐/🔥 ficou preso no ranking? Troque a categoria aqui pra "Treino diário" — isso remove o ícone <strong>sem mexer nos pontos</strong> da pessoa.
+          </div>
+          <div style="background:var(--s2);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:16px">
+            <div style="font-weight:800;font-size:13px;margin-bottom:4px">🧹 Limpar ícones do ranking</div>
+            <div id="hist-icons-info" style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Carregando…</div>
+            <div style="display:flex;gap:8px">
+              <button class="btn-sm" style="flex:1;padding:10px" onclick="clearRankIcons('evento')">⭐ Remover todas as ⭐</button>
+              <button class="btn-sm" style="flex:1;padding:10px" onclick="clearRankIcons('desafio')">🔥 Remover todas as 🔥</button>
+            </div>
           </div>
           <div id="history-manager-list"></div>
         </div>
@@ -1914,6 +1922,15 @@ details.live-ctl .live-row-head .live-chip { display:none; }
             <textarea id="ev-cfg-rules" rows="5" placeholder="ex: Chegar 15 min antes • Trazer garrafa d'água • Uso de tênis obrigatório" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--s2);color:var(--text);font-family:'Outfit',sans-serif;font-size:13px;resize:vertical"></textarea>
           </div>
           <button class="btn btn-blue" onclick="updateEventRules()" style="margin-bottom:20px">💾 Salvar Regras</button>
+          <hr class="divider">
+          <div class="section-label">📝 Declaração da inscrição <span style="font-weight:400;color:var(--muted);font-size:11px">(texto ao lado da caixinha “Ao me inscrever, declaro…” — vale para todos os eventos)</span></div>
+          <div class="field-group">
+            <textarea id="ev-cfg-decl" rows="8" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--s2);color:var(--text);font-family:'Outfit',sans-serif;font-size:14px;resize:vertical"></textarea>
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:20px">
+            <button class="btn btn-blue" onclick="updateEventDeclaration()" style="flex:2;margin:0">💾 Salvar Declaração</button>
+            <button class="btn-sm" onclick="resetEventDeclaration()" style="flex:1;padding:12px">↩️ Texto padrão</button>
+          </div>
           <hr class="divider">
           <div class="section-label">📍 Check-in dos atletas (GPS)</div>
           <div class="field-group" style="background:var(--s2);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin-bottom:20px">
@@ -4205,6 +4222,7 @@ async function renderEventPublicView() {
 
   try { await renderWhatsappButton(); } catch (e) { console.error('WhatsApp:', e); }
 
+  try { applyEventDeclaration(); } catch (e) {}
   const rules = String((await getEventRules()) ?? '');
   const rulesWrap = document.getElementById('event-rules-wrap');
   if (rules) {
@@ -4601,6 +4619,7 @@ async function renderEventAdminView() {
   const info = await getEventInfo();
   document.getElementById('ev-cfg-name').value = info.name || '';
   document.getElementById('ev-cfg-rules').value = await getEventRules();
+  try { document.getElementById('ev-cfg-decl').value = await getEventDeclaration(); } catch (e) {}
   document.getElementById('ev-cfg-dual').checked = !!info.is_dual;
   document.getElementById('ev-cfg-sub1').value = info.sub1_name || '';
   document.getElementById('ev-cfg-sub2').value = info.sub2_name || '';
@@ -9449,7 +9468,7 @@ async function chkClearAll() {
 }
 (function () {
   const orig = admTab;
-  admTab = async function (name) { const r = await orig.apply(this, arguments); if (name === 'evento') chkAdminRender(); return r; };
+  admTab = async function (name) { const r = await orig.apply(this, arguments); if (name === 'evento') chkAdminRender(); if (name === 'historico') { try { await loadMembers(); } catch (e) {} histIconsInfo(); } return r; };
 })();
 
 // ── Detalhes do resultado por dupla/participante (ex.: "carregou 64 kg por 100 m no KTB") ──
@@ -9506,6 +9525,40 @@ async function lvNotesSave(i) {
   const o = onSubEventContextChange;
   onSubEventContextChange = function () { const r = o.apply(this, arguments); const d = document.getElementById('lv-notes'); if (d && d.open) lvNotesRender(); return r; };
 })();
+
+// ── Declaração da inscrição ("Ao me inscrever, declaro…") — editável no admin, vale para todos os eventos ──
+const DEFAULT_EVENT_DECL = `Ao me inscrever, declaro estar apto(a) para praticar exercícios físicos e ciente da importância de estar em boas condições de saúde — ainda assim, um profissional de Educação Física estará presente para me orientar conforme meu nível de condicionamento. Sei que o evento acontece em área aberta e está sujeito a condições climáticas, e que vou receber informes pelo WhatsApp informado neste formulário. Este é um evento gratuito mediante inscrição prévia, e autorizo o uso de fotos e vídeos com minha imagem para divulgação nas redes sociais da Cantil Fitness.`;
+async function getEventDeclaration() { return String((await getSetting('event_declaration', '')) || '').trim() || DEFAULT_EVENT_DECL; }
+async function applyEventDeclaration() {
+  const el = document.getElementById('ev-consent-text'); if (!el) return;
+  el.textContent = await getEventDeclaration();
+}
+async function updateEventDeclaration() {
+  const t = (document.getElementById('ev-cfg-decl').value || '').trim();
+  if (!t) return toast('⚠️ O texto não pode ficar vazio (use “Texto padrão” para voltar ao original)');
+  if (!(await setSetting('event_declaration', t === DEFAULT_EVENT_DECL ? '' : t))) return;
+  toast('✅ Declaração atualizada!'); applyEventDeclaration();
+}
+async function resetEventDeclaration() {
+  if (!confirm('Voltar para o texto padrão da declaração?')) return;
+  if (!(await setSetting('event_declaration', ''))) return;
+  document.getElementById('ev-cfg-decl').value = DEFAULT_EVENT_DECL; toast('↩️ Texto padrão restaurado'); applyEventDeclaration();
+}
+
+// ── Limpar ⭐/🔥 do ranking de uma vez (só troca a categoria dos registros para "treino": os pontos não mudam) ──
+function histIconsInfo() {
+  const el = document.getElementById('hist-icons-info'); if (!el) return;
+  const ev = MEMBERS.reduce((a, m) => a + (m.eventoCount || 0), 0), de = MEMBERS.reduce((a, m) => a + (m.desafioCount || 0), 0);
+  el.textContent = `Contando no ranking agora: ⭐ ${ev} · 🔥 ${de}. Remover tira só os ícones; os pontos de ninguém mudam.`;
+}
+async function clearRankIcons(cat) {
+  const label = cat === 'evento' ? '⭐' : '🔥';
+  if (!confirm(`Remover TODAS as ${label} do ranking?\n\nOs pontos de ninguém mudam. O que já foi guardado na Sala de troféus continua lá.`)) return;
+  const { data, error } = await sb.from('history').update({ category: 'treino' }).eq('category', cat).select('id');
+  if (error) { console.error(error); return toast('⚠️ Erro ao limpar os ícones'); }
+  await loadMembers(); renderRanking(); histIconsInfo();
+  toast(data && data.length ? `✅ ${data.length} registro(s) ajustado(s) — ${label} removidas do ranking` : 'ℹ️ Nenhum registro foi alterado no banco');
+}
 </script>
 <!-- EDITAR INSCRIÇÃO -->
 <div class="modal-overlay" id="edit-reg-overlay" onclick="if(event.target===this)closeEditRegistration()">
